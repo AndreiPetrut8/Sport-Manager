@@ -116,7 +116,7 @@ public class Player {
         return attributes;
     }
 
-    public final void setAttributes(Map<String, Object> attributes) {
+    public void setAttributes(Map<String, Object> attributes) {
         this.attributes = (attributes == null || attributes.isEmpty())
                 ? Collections.emptyMap()
                 : Collections.unmodifiableMap(new LinkedHashMap<>(attributes));

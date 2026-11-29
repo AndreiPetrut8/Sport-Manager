@@ -18,7 +18,12 @@ public final class TestSupport {
     }
 
     public static void register(DynamicPropertyRegistry registry, String sqliteUrl) {
-        registry.add("SQLITE_URL", () -> sqliteUrl);
+        registry.add("spring.datasource.url", () -> sqliteUrl);
+        registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
+        registry.add("spring.jpa.database-platform",
+                () -> "org.hibernate.community.dialect.SQLiteDialect");
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> 1);
+        registry.add("DB_PASSWORD", () -> "test-only-database-password");
         registry.add("JWT_SECRET", () -> JWT_SECRET);
         registry.add("app.messaging.broker-enabled", () -> "false");
     }

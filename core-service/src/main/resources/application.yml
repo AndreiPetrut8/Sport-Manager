@@ -2,7 +2,7 @@ spring:
   application:
     name: core-service
   profiles:
-    default: dev
+    default: postgres
   jpa:
     open-in-view: false
 
@@ -11,7 +11,7 @@ server:
 
 app:
   security:
-    # HS256 signing key (>= 32 bytes), from .env. The chat / MCP services validate tokens with the same secret.
+    # HS256 signing key (>= 32 bytes), provided through the environment.
     jwt-secret: ${JWT_SECRET}
     jwt-ttl-minutes: ${JWT_TTL_MINUTES:480}
     max-login-failures: 5
