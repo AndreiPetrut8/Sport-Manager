@@ -58,7 +58,12 @@ case "${1:-help}" in
     # Serves the static HTML/JS dashboard on http://localhost:3000
     exec python3 -m http.server 3000 --directory "$ROOT_DIR/web-client/public"
     ;;
+  db)
+    # Read-only view of the local SQLite DB: ./run-dev.sh db [table | "select ..."]
+    shift
+    exec python3 "$ROOT_DIR/scripts/db.py" "$@"
+    ;;
   *)
-    echo "Usage: ./run-dev.sh {build|test|core|realtime|mcp|agent|client}"
+    echo "Usage: ./run-dev.sh {build|test|core|realtime|mcp|agent|client|db}"
     ;;
 esac

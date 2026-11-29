@@ -3,6 +3,7 @@ package com.teammanager.core.messaging;
 import com.teammanager.contracts.events.MatchScheduledEvent;
 import com.teammanager.contracts.events.RosterUpdatedEvent;
 import com.teammanager.contracts.events.TacticProposedEvent;
+import com.teammanager.contracts.events.TacticPublishedEvent;
 import com.teammanager.contracts.messaging.MessagingTopology;
 import com.teammanager.core.config.AsyncConcurrencyConfig;
 import org.slf4j.Logger;
@@ -48,6 +49,12 @@ public class DomainEventPublisher {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onTacticProposed(TacticProposedEvent event) {
         forwardOrLog(MessagingTopology.ROUTING_TACTIC_PROPOSED, event);
+    }
+
+    @Async(AsyncConcurrencyConfig.DOMAIN_EVENT_EXECUTOR)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onTacticPublished(TacticPublishedEvent event) {
+        forwardOrLog(MessagingTopology.ROUTING_TACTIC_PUBLISHED, event);
     }
 
     private void forwardOrLog(String routingKey, Object event) {

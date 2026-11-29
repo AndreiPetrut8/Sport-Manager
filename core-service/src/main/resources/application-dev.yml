@@ -1,11 +1,5 @@
 # Local development profile: file-based SQLite with WAL + busy_timeout for safe local concurrency
 spring:
-  # Fixed DEV-ONLY credentials for HTTP Basic (replaces the random password Spring generates per start).
-  # Set DEV_USER / DEV_PASSWORD in .env (see .env.example).
-  security:
-    user:
-      name: ${DEV_USER:manager}
-      password: ${DEV_PASSWORD}
   datasource:
     url: ${SQLITE_URL:jdbc:sqlite:./core-dev.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=on}
     driver-class-name: org.sqlite.JDBC

@@ -10,6 +10,7 @@ public final class MessagingTopology {
     public static final String ROUTING_ROSTER_UPDATED = "roster.updated";
     public static final String ROUTING_MATCH_SCHEDULED = "match.scheduled";
     public static final String ROUTING_TACTIC_PROPOSED = "tactic.proposed";
+    public static final String ROUTING_TACTIC_PUBLISHED = "tactic.published";
 
     public static final String QUEUE_REALTIME_EVENTS = "realtime.domain-events.q";
     public static final String QUEUE_AGENT_TRIGGERS = "agent.triggers.q";

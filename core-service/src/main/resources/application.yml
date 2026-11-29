@@ -9,6 +9,14 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+app:
+  security:
+    # HS256 signing key (>= 32 bytes), from .env. The chat / MCP services validate tokens with the same secret.
+    jwt-secret: ${JWT_SECRET}
+    jwt-ttl-minutes: ${JWT_TTL_MINUTES:480}
+    max-login-failures: 5
+    lockout-minutes: 15
+
 springdoc:
   api-docs:
     path: /v3/api-docs

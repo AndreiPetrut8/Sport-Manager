@@ -9,10 +9,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 
 @Entity
-@Table(name = "teams")
+@Table(name = "teams",
+        uniqueConstraints = @UniqueConstraint(name = "uk_team_manager_name", columnNames = {"manager_id", "name"}))
 public class Team {
 
     @Id
@@ -26,11 +28,13 @@ public class Team {
     @JoinColumn(name = "sport_id", nullable = false)
     private Sport sport;
 
-    @Column(nullable = false, length = 80)
-    private String managerUsername;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "manager_id", nullable = false)
+    private UserAccount manager;
 
     /**
-     * Optimistic lock guarding against lost updates when two coaching staff sessions edit team metadata concurrently.
+     * Optimistic lock. Also force-incremented whenever the roster changes so two managers' sessions
+     * (or two requests) cannot both pass the roster-capacity check and exceed the sport's maximum.
      */
     @Version
     private Long version;
@@ -38,10 +42,10 @@ public class Team {
     protected Team() {
     }
 
-    public Team(String name, Sport sport, String managerUsername) {
+    public Team(String name, Sport sport, UserAccount manager) {
         this.name = name;
         this.sport = sport;
-        this.managerUsername = managerUsername;
+        this.manager = manager;
     }
 
     public Long getId() {
@@ -60,8 +64,8 @@ public class Team {
         return sport;
     }
 
-    public String getManagerUsername() {
-        return managerUsername;
+    public UserAccount getManager() {
+        return manager;
     }
 
     public Long getVersion() {

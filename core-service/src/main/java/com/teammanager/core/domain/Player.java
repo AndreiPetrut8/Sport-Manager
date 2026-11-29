@@ -14,13 +14,19 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Roster entry created by a manager (email + name). The player gains access when an account with the same
+ * email exists (before or after being added). A player belongs to at most one team (unique email).
+ */
 @Entity
-@Table(name = "players")
+@Table(name = "players",
+        uniqueConstraints = @UniqueConstraint(name = "uk_player_team_jersey", columnNames = {"team_id", "jersey_number"}))
 public class Player {
 
     @Id
@@ -31,26 +37,25 @@ public class Player {
     @JoinColumn(name = "team_id", nullable = false)
     private Team team;
 
-    /**
-     * Sensitive PII: kept inside core-service & UI; stripped by mcp-server before reaching any external LLM.
-     */
+    /** Sensitive PII: stripped by mcp-server before reaching any external LLM. */
+    @Column(nullable = false, unique = true, length = 254)
+    private String email;
+
     @Column(nullable = false, length = 120)
     private String fullName;
 
-    @Column(nullable = false)
-    private int jerseyNumber;
+    /** Chosen by the player in settings; NULL until set (multiple NULLs are allowed by the unique constraint). */
+    @Column(name = "jersey_number")
+    private Integer jerseyNumber;
 
-    @Column(nullable = false, length = 48)
+    @Column(length = 48)
     private String position;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
-    private PlayerStatus status;
+    private PlayerStatus status = PlayerStatus.AVAILABLE;
 
-    /**
-     * Polymorphic sport-specific metrics (e.g. pace/stamina for football, wingspan/threePointPct for basketball).
-     * Stored as an unmodifiable defensive snapshot in memory for thread-safe reads.
-     */
+    /** Polymorphic sport-specific metrics, kept as an unmodifiable snapshot for thread-safe reads. */
     @Convert(converter = JsonMapAttributeConverter.class)
     @Column(name = "attributes_json", nullable = false, columnDefinition = "TEXT")
     private Map<String, Object> attributes = Collections.emptyMap();
@@ -61,14 +66,10 @@ public class Player {
     protected Player() {
     }
 
-    public Player(Team team, String fullName, int jerseyNumber, String position,
-                  PlayerStatus status, Map<String, Object> attributes) {
+    public Player(Team team, String email, String fullName) {
         this.team = team;
+        this.email = email;
         this.fullName = fullName;
-        this.jerseyNumber = jerseyNumber;
-        this.position = position;
-        this.status = status;
-        setAttributes(attributes);
     }
 
     public Long getId() {
@@ -79,12 +80,20 @@ public class Player {
         return team;
     }
 
+    public String getEmail() {
+        return email;
+    }
+
     public String getFullName() {
         return fullName;
     }
 
-    public int getJerseyNumber() {
+    public Integer getJerseyNumber() {
         return jerseyNumber;
+    }
+
+    public void setJerseyNumber(Integer jerseyNumber) {
+        this.jerseyNumber = jerseyNumber;
     }
 
     public String getPosition() {
