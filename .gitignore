@@ -31,3 +31,6 @@ target/
 *.db-wal
 data/
 **/data/
+
+### AI Assistant ###
+GEMINI.md

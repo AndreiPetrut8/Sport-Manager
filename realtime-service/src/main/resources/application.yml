@@ -7,13 +7,21 @@ spring:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:tm_broker}
-    password: ${RABBITMQ_PASSWORD}
+    password: ${RABBITMQ_PASSWORD:change-me}
     listener:
       simple:
         auto-startup: ${BROKER_LISTENER_AUTO_START:false}
 
 server:
   port: ${SERVER_PORT:8081}
+
+app:
+  security:
+    # Must match core-service JWT_SECRET (HS256 >= 32 bytes). Local dev uses a fallback if unset.
+    jwt-secret: ${JWT_SECRET:dev-only-jwt-secret-change-me-at-least-32-bytes}
+  core-service:
+    base-url: ${CORE_SERVICE_BASE_URL:http://localhost:8080}
+    membership-cache-seconds: ${MEMBERSHIP_CACHE_SECONDS:30}
 
 ---
 spring:
@@ -24,3 +32,7 @@ spring:
     listener:
       simple:
         auto-startup: true
+
+app:
+  security:
+    jwt-secret: ${JWT_SECRET}

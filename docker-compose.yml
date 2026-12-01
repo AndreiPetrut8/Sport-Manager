@@ -67,11 +67,15 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: tm_broker
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORE_SERVICE_BASE_URL: http://core-service:8080
     ports:
       - "8081:8081"
     depends_on:
       rabbitmq:
         condition: service_healthy
+      core-service:
+        condition: service_started
 
   # Remote MCP Gateway + PII Anonymization Layer (reads/proposes via core-service HTTP API)
   mcp-server:

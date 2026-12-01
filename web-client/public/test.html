@@ -125,6 +125,37 @@
     </div>
   </section>
 
+  <section class="full">
+    <h2>5. Real-Time Server (:8081) — Chat, Alerte &amp; Prezență STOMP</h2>
+    <p class="hint">Folosește sesiunea JWT activă de sus și echipa selectată (sau un ID introdus manual). Necesită <code>realtime-service</code> pornit pe :8081.</p>
+    <div class="row">
+      <label class="small">WS <input id="rtWsUrl" value="ws://localhost:8081/ws" style="flex:0 0 210px"></label>
+      <label class="small">REST <input id="rtRestUrl" value="http://localhost:8081/api/v1/realtime" style="flex:0 0 270px"></label>
+      <input id="rtTeamId" placeholder="teamId (ex: 1)" style="flex:0 0 110px">
+      <button id="rtConnectBtn">Conectează STOMP</button>
+      <button id="rtDisconnectBtn" class="secondary">Deconectează</button>
+      <span class="pill" id="rtStatus">deconectat</span>
+    </div>
+    <div class="row">
+      <button id="rtLoadHistoryBtn" class="secondary">Încarcă istoric REST (chat + alerte + prezență)</button>
+      <span class="hint" id="rtPresence" style="margin:0">Online: —</span>
+    </div>
+    <div class="row">
+      <input id="rtChatInput" placeholder="Scrie un mesaj de chat către echipă...">
+      <button id="rtSendChatBtn">Trimite mesaj STOMP</button>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:.8rem; margin-top:.4rem;">
+      <div>
+        <label class="small">Chat live (/topic/teams/{id}/chat)</label>
+        <pre id="rtChatBox" style="background:#f9fafb; border:1px solid #e5e7eb; padding:.5rem; border-radius:6px; height:160px; overflow:auto; margin:.2rem 0 0; font-size:.78rem;"></pre>
+      </div>
+      <div>
+        <label class="small">Alerte live (/topic/teams/{id}/alerts)</label>
+        <pre id="rtAlertsBox" style="background:#f9fafb; border:1px solid #e5e7eb; padding:.5rem; border-radius:6px; height:160px; overflow:auto; margin:.2rem 0 0; font-size:.78rem;"></pre>
+      </div>
+    </div>
+  </section>
+
   <section class="full" id="tableBox" style="display:none">
     <h2 id="tableTitle">Rezultat</h2>
     <div id="tableOut"></div>
@@ -257,6 +288,119 @@ $("publicBtn").addEventListener("click", async () => {
 $("getTacticBtn").addEventListener("click", () => api("GET", `/tactics/${$("tacticId").value}`));
 $("cloneBtn").addEventListener("click", () => api("POST", `/tactics/${$("tacticId").value}/clone?teamId=${teamId()}`));
 $("deleteTacticBtn").addEventListener("click", () => api("DELETE", `/tactics/${$("tacticId").value}`));
+
+// ---- Section 5: Realtime STOMP WebSocket client (zero external deps) ----
+let stompSocket = null;
+let stompSubSeq = 0;
+function activeTeamForRt() { return ($("rtTeamId").value || teamId() || "").trim(); }
+function stompFrame(cmd, headers, body = "") {
+  const hdrs = Object.entries(headers || {}).map(([k, v]) => `${k}:${v}`).join("\n");
+  return `${cmd}\n${hdrs}\n\n${body}\0`;
+}
+function appendRtLine(elId, line) {
+  const el = $(elId);
+  el.textContent += line + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+function renderPresence(members) {
+  $("rtPresence").textContent = "Online (" + members.length + "): " +
+    (members.length ? members.map(m => `${m.displayName} [${m.role}]`).join(", ") : "nimeni");
+}
+async function rtApi(path) {
+  const s = store.sessions[store.active];
+  if (!s) { log("err", "Autentifică-te întâi în Secțiunea 1."); return null; }
+  const res = await fetch($("rtRestUrl").value + path, { headers: { Authorization: "Bearer " + s.token } });
+  const data = await res.json().catch(() => null);
+  log(res.ok ? "ok" : "err", `RT GET ${path} <- ${res.status}\n${JSON.stringify(data, null, 2)}`);
+  return res.ok ? data : null;
+}
+$("rtLoadHistoryBtn").addEventListener("click", async () => {
+  const tid = activeTeamForRt();
+  if (!tid) return log("err", "Introdu sau selectează un teamId.");
+  const [chat, alerts, presence] = await Promise.all([
+    rtApi(`/teams/${tid}/chat?limit=50`),
+    rtApi(`/teams/${tid}/alerts`),
+    rtApi(`/teams/${tid}/presence`)
+  ]);
+  if (chat) {
+    $("rtChatBox").textContent = "";
+    chat.forEach(m => appendRtLine("rtChatBox", `[${m.senderRole}] ${m.senderName}: ${m.content}`));
+  }
+  if (alerts) {
+    $("rtAlertsBox").textContent = "";
+    alerts.forEach(a => appendRtLine("rtAlertsBox", `[${a.type}] ${a.message}`));
+  }
+  if (presence) renderPresence(presence);
+});
+$("rtConnectBtn").addEventListener("click", () => {
+  const s = store.sessions[store.active];
+  const tid = activeTeamForRt();
+  if (!s) return log("err", "Selectează o sesiune autentificată înainte de conectarea STOMP.");
+  if (!tid) return log("err", "Introdu sau selectează un teamId.");
+  if (stompSocket) stompSocket.close();
+  stompSocket = new WebSocket($("rtWsUrl").value);
+  $("rtStatus").textContent = "se conectează...";
+  stompSocket.onopen = () => {
+    stompSocket.send(stompFrame("CONNECT", {
+      "accept-version": "1.2,1.1,1.0",
+      "heart-beat": "0,0",
+      Authorization: "Bearer " + s.token
+    }));
+  };
+  stompSocket.onmessage = evt => {
+    for (const raw of evt.data.split("\0")) {
+      const cleaned = raw.replace(/^[\r\n]+/, "");
+      if (!cleaned) continue;
+      const splitIdx = cleaned.indexOf("\n\n");
+      const head = (splitIdx >= 0 ? cleaned.slice(0, splitIdx) : cleaned).split(/\r?\n/);
+      const cmd = head[0];
+      const hdrs = {};
+      for (let i = 1; i < head.length; i++) {
+        const c = head[i].indexOf(":");
+        if (c > 0) hdrs[head[i].slice(0, c)] = head[i].slice(c + 1);
+      }
+      const body = splitIdx >= 0 ? cleaned.slice(splitIdx + 2) : "";
+      if (cmd === "CONNECTED") {
+        $("rtStatus").textContent = `conectat (echipa #${tid})`;
+        log("ok", `STOMP CONNECTED ca ${store.active} pe echipa #${tid}`);
+        ["chat", "alerts", "presence"].forEach(ch => {
+          stompSocket.send(stompFrame("SUBSCRIBE", {
+            id: `sub-${++stompSubSeq}`,
+            destination: `/topic/teams/${tid}/${ch}`
+          }));
+        });
+        stompSocket.send(stompFrame("SUBSCRIBE", { id: `sub-${++stompSubSeq}`, destination: "/user/queue/errors" }));
+      } else if (cmd === "MESSAGE") {
+        const dest = hdrs.destination || "";
+        const data = JSON.parse(body);
+        if (dest.endsWith("/chat")) appendRtLine("rtChatBox", `[${data.senderRole}] ${data.senderName}: ${data.content}`);
+        else if (dest.endsWith("/alerts")) appendRtLine("rtAlertsBox", `[${data.type}] ${data.message}`);
+        else if (dest.endsWith("/presence")) renderPresence(data);
+        else if (dest.endsWith("/errors")) log("err", `STOMP USER ERROR: ${JSON.stringify(data)}`);
+      } else if (cmd === "ERROR") {
+        log("err", `STOMP ERROR: ${hdrs.message || body}`);
+        $("rtStatus").textContent = "eroare";
+      }
+    }
+  };
+  stompSocket.onclose = () => { $("rtStatus").textContent = "deconectat"; };
+});
+$("rtDisconnectBtn").addEventListener("click", () => {
+  if (stompSocket && stompSocket.readyState === WebSocket.OPEN) {
+    stompSocket.send(stompFrame("DISCONNECT", {}));
+    stompSocket.close();
+  }
+});
+$("rtSendChatBtn").addEventListener("click", () => {
+  const tid = activeTeamForRt();
+  const content = $("rtChatInput").value;
+  if (!stompSocket || stompSocket.readyState !== WebSocket.OPEN) return log("err", "STOMP nu este conectat.");
+  stompSocket.send(stompFrame("SEND", {
+    destination: `/app/teams/${tid}/chat`,
+    "content-type": "application/json"
+  }, JSON.stringify({ content })));
+  $("rtChatInput").value = "";
+});
 
 renderSessions();
 </script>
