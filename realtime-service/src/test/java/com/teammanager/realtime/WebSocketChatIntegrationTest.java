@@ -6,14 +6,20 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.teammanager.contracts.domain.PlayerStatus;
 import com.teammanager.contracts.domain.UserRole;
+import com.teammanager.contracts.events.RosterUpdatedEvent;
 import com.teammanager.realtime.dto.ChatDtos.ChatMessageRequest;
 import com.teammanager.realtime.dto.ChatDtos.ChatMessageResponse;
+import com.teammanager.realtime.messaging.DomainEventsListener;
 import com.teammanager.realtime.security.TeamAccessVerifier;
 import com.teammanager.realtime.state.TeamPresenceTracker;
 import com.teammanager.realtime.state.TeamPresenceTracker.OnlineMember;
+import com.teammanager.realtime.state.TeamRealtimeProjectionStore.TeamAlertSnapshot;
 import java.lang.reflect.Type;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -46,6 +52,9 @@ class WebSocketChatIntegrationTest {
 
     @Autowired
     private TeamPresenceTracker presenceTracker;
+
+    @Autowired
+    private DomainEventsListener domainEventsListener;
 
     @MockitoBean
     private TeamAccessVerifier teamAccessVerifier;
@@ -144,6 +153,25 @@ class WebSocketChatIntegrationTest {
             assertThat(msgOnPlayer.senderRole()).isEqualTo(UserRole.MANAGER);
             assertThat(msgOnPlayer.content()).isEqualTo("Azi exersam presingul 4-3-3!");
             assertThat(msgOnManager.messageId()).isEqualTo(msgOnPlayer.messageId());
+
+            CompletableFuture<TeamAlertSnapshot> alertReceived = new CompletableFuture<>();
+            playerSession.subscribe("/topic/teams/42/alerts", new StompFrameHandler() {
+                @Override
+                public Type getPayloadType(StompHeaders headers) {
+                    return TeamAlertSnapshot.class;
+                }
+
+                @Override
+                public void handleFrame(StompHeaders headers, Object payload) {
+                    alertReceived.complete((TeamAlertSnapshot) payload);
+                }
+            });
+            Thread.sleep(150);
+            domainEventsListener.onRosterUpdated(new RosterUpdatedEvent(
+                    UUID.randomUUID(), 42L, "FC Test", 77L, PlayerStatus.AVAILABLE, "PLAYER_ADDED", Instant.now()));
+            TeamAlertSnapshot liveAlert = alertReceived.get(5, TimeUnit.SECONDS);
+            assertThat(liveAlert.type()).isEqualTo("ROSTER_UPDATED");
+            assertThat(liveAlert.teamId()).isEqualTo(42L);
 
             presenceUpdates.clear();
             playerSession.disconnect();
